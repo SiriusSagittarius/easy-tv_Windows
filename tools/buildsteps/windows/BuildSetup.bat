@@ -177,6 +177,8 @@ set WORKSPACE=%base_dir%\kodi-build.%TARGET_PLATFORM%
 
   ECHO ------------------------------------------------------------
   ECHO Build Succeeded!
+  pause
+  pause
   GOTO NSIS_EXE
 
 :NSIS_EXE

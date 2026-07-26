@@ -542,15 +542,9 @@ void CAdvancedSettings::ParseSettingsFile(const std::string &file)
     }
   }
 
-  // Dump contents of copied AS.xml to debug log
-  TiXmlPrinter printer;
-  printer.SetLineBreak("\n");
-  printer.SetIndent("  ");
-  advancedXMLCopy.Accept(&printer);
-  // redact User/pass in URLs
-  std::regex redactRe("(\\w+://)\\S+:\\S+@");
-  CLog::Log(LOGINFO, "Contents of {} are...\n{}", file,
-            std::regex_replace(printer.CStr(), redactRe, "$1USERNAME:PASSWORD@"));
+  // EasyTV: Inhalt der advancedsettings.xml NICHT ins Log schreiben.
+  // (Original: kompletter XML-Dump via TiXmlPrinter -> "Contents of ... are...")
+  // Deaktiviert, damit pathsubstitution/Server-Pfade nicht im Log erscheinen.
 
   TiXmlElement *pElement = pRootElement->FirstChildElement("audio");
   if (pElement)
@@ -1021,7 +1015,7 @@ void CAdvancedSettings::ParseSettingsFile(const std::string &file)
   if (pPathSubstitution)
   {
     m_pathSubstitutions.clear();
-    CLog::Log(LOGDEBUG,"Configuring path substitutions");
+    // EasyTV: "Configuring path substitutions"-Logzeile entfernt (komplett still)
     TiXmlNode* pSubstitute = pPathSubstitution->FirstChildElement("substitute");
     while (pSubstitute)
     {
@@ -1035,9 +1029,7 @@ void CAdvancedSettings::ParseSettingsFile(const std::string &file)
 
       if (!strFrom.empty() && !strTo.empty())
       {
-        CLog::Log(LOGDEBUG,"  Registering substitution pair:");
-        CLog::Log(LOGDEBUG, "    From: [{}]", CURL::GetRedacted(strFrom));
-        CLog::Log(LOGDEBUG, "    To:   [{}]", CURL::GetRedacted(strTo));
+        // EasyTV: From/To werden NICHT geloggt (Server-Pfade bleiben geheim)
         m_pathSubstitutions.emplace_back(strFrom, strTo);
       }
       else

@@ -28,6 +28,10 @@
 
 #include <stdlib.h>
 
+#ifdef TARGET_WINDOWS
+#include "platform/win32/EasyTvWebView.h"
+#endif
+
 /*! \brief Extract an archive.
  *  \param params The parameters
  *  \details params[0] = The archive URL.
@@ -148,6 +152,46 @@ static int WakeOnLAN(const std::vector<std::string>& params)
   return 0;
 }
 
+#ifdef TARGET_WINDOWS
+/*! \brief EasyTV: URL im WebView-Fenster öffnen.
+ *  \param params The parameters.
+ *  \details params[0] = URL.
+ *           params[1] = "nojs" schaltet JavaScript aus (optional).
+ *           params[2] = Fenstertitel (optional).
+ */
+static int EasyTvOpenWeb(const std::vector<std::string>& params)
+{
+  if (params.empty() || params[0].empty())
+    return -1;
+
+  const std::string url = params[0];
+  const bool enableJs = !(params.size() > 1 && params[1] == "nojs");
+  const std::string title = (params.size() > 2) ? params[2] : "EasyTV";
+
+  EASYTV::OpenWeb(url, enableJs, title);
+  return 0;
+}
+#endif
+
+#ifdef TARGET_WINDOWS
+/*! \brief EasyTV: URL im Clean-WebView oeffnen (OHNE Adblocker, fuer Logins).
+ *  \param params The parameters.
+ *  \details params[0] = URL.
+ *           params[1] = Fenstertitel (optional).
+ */
+static int EasyTvOpenWebClean(const std::vector<std::string>& params)
+{
+  if (params.empty() || params[0].empty())
+    return -1;
+
+  const std::string url   = params[0];
+  const std::string title = (params.size() > 1) ? params[1] : "EasyTV Login";
+
+  EASYTV::OpenWebClean(url, title);
+  return 0;
+}
+#endif
+
 // Note: For new Texts with comma add a "\" before!!! Is used for table text.
 //
 /// \page page_List_of_built_in_functions
@@ -217,6 +261,10 @@ CBuiltins::CommandMap CApplicationBuiltins::GetOperations() const
            {"setvolume", {"Set the current volume", 1, SetVolume}},
            {"toggledebug", {"Enables/disables debug mode", 0, ToggleDebug}},
            {"toggledpms", {"Toggle DPMS mode manually", 0, ToggleDPMS}},
+#ifdef TARGET_WINDOWS
+           {"easytv.openweb",      {"Öffnet eine URL im EasyTV-WebView", 1, EasyTvOpenWeb}},
+           {"easytv.openwebclean", {"Öffnet eine URL im EasyTV-WebView ohne Adblocker (Login)", 1, EasyTvOpenWebClean}},
+#endif
            {"wakeonlan", {"Sends the wake-up packet to the broadcast address for the specified MAC address", 1, WakeOnLAN}}
          };
 }

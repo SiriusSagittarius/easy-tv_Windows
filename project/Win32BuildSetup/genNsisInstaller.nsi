@@ -14,26 +14,18 @@
 ;--------------------------------
 ;General
 
-  ;Name and file
   Name "${APP_NAME}"
   OutFile "${APP_NAME}Setup-${app_revision}-${app_branch}-${TARGET_ARCHITECTURE}.exe"
 
-  ;Default installation folder
-!ifdef x64
-  InstallDir "$PROGRAMFILES64\${APP_NAME}"
-!else
-  InstallDir "$PROGRAMFILES\${APP_NAME}"
-!endif
+; EasyTV: Installation immer auf dem Desktop unter "EasyTV"
+  InstallDir "$DESKTOP\EasyTV"
 
-  ;Get installation folder from registry if available
   InstallDirRegKey HKCU "Software\${APP_NAME}" ""
 
-  ;Request application privileges for Windows Vista
   RequestExecutionLevel admin
 
   InstProgressFlags smooth
 
-  ; Installer file properties
   VIProductVersion                   ${VERSION_NUMBER}
   VIAddVersionKey "ProductName"      "${APP_NAME}"
   VIAddVersionKey "Comments"         "This application and its source code are freely distributable."
@@ -43,7 +35,6 @@
   VIAddVersionKey "FileVersion"      "${VERSION_NUMBER}"
   VIAddVersionKey "ProductVersion"   "${VERSION_NUMBER}"
   VIAddVersionKey "LegalTrademarks"  "${APP_NAME}"
-  ;VIAddVersionKey "OriginalFilename" "${APP_NAME}Setup-${app_revision}-${app_branch}.exe"
 
 ;--------------------------------
 ;Variables
@@ -78,7 +69,6 @@
   !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CallbackDirLeave
   !insertmacro MUI_PAGE_DIRECTORY
 
-  ;Start Menu Folder Page Configuration
   !define MUI_STARTMENUPAGE_REGISTRY_ROOT "HKCU"
   !define MUI_STARTMENUPAGE_REGISTRY_KEY "Software\${APP_NAME}"
   !define MUI_STARTMENUPAGE_REGISTRY_VALUENAME "Start Menu Folder"
@@ -102,7 +92,6 @@
 ;HelperFunction
 
 Function CallbackDirLeave
-  ;deinstall kodi if it is already there in destination folder
   Call HandleKodiInDestDir
 FunctionEnd
 
@@ -110,10 +99,6 @@ Function HandleOldKodiInstallation
   Var /GLOBAL INSTDIR_KODI
   ReadRegStr $INSTDIR_KODI HKCU "Software\${APP_NAME}" ""
 
-  ;if former Kodi installation was detected in a different directory then the destination dir
-  ;ask for uninstallation
-  ;only ask about the other installation if user didn't already
-  ;decide to not overwrite the installation in his originally selected destination dir
   ${IfNot}    $CleanDestDir == "0"
   ${AndIfNot} $INSTDIR_KODI == ""
   ${AndIfNot} $INSTDIR_KODI == $INSTDIR
@@ -123,16 +108,13 @@ Function HandleOldKodiInstallation
       SetDetailsPrint none
       ExecWait '"$INSTDIR_KODI\uninstall.exe" /S _?=$INSTDIR_KODI'
       SetDetailsPrint both
-      ;this also removes the uninstall.exe which doesn't remove it self...
       Delete "$INSTDIR_KODI\uninstall.exe"
-      ;if the directory is now empty we can safely remove it (rmdir won't remove non-empty dirs!)
       RmDir "$INSTDIR_KODI"
     false:
   ${EndIf}
 FunctionEnd
 
 Function HandleKodiInDestDir
-  ;if former Kodi installation was detected in the destination directory - uninstall it first
   ${IfNot} $INSTDIR == ""
   ${AndIf} ${FileExists} "$INSTDIR\uninstall.exe"
     MessageBox MB_YESNO|MB_ICONQUESTION  "A previous installation was detected in the selected destination folder. Do you really want to overwrite it?$\nYour settings and library data will be kept intact." IDYES true IDNO false
@@ -153,7 +135,6 @@ Function DeinstallKodiInDestDir
     SetDetailsPrint none
     ExecWait '"$INSTDIR\uninstall.exe" /S _?=$INSTDIR'
     SetDetailsPrint both
-    ;this also removes the uninstall.exe which doesn't remove it self...
     Delete "$INSTDIR\uninstall.exe"
   ${EndIf}
 FunctionEnd
@@ -171,12 +152,10 @@ InstType "Minimal" ; 3.
 Section "${APP_NAME}" SecAPP
   SetShellVarContext all
   SectionIn RO
-  SectionIn 1 2 3 #section is in install type Normal/Full/Minimal
+  SectionIn 1 2 3 
 
-  ;deinstall kodi in destination dir if $CleanDestDir == "1" - meaning user has confirmed it
   Call DeinstallKodiInDestDir
 
-  ;Start copying files
   SetOutPath "$INSTDIR"
   File "${app_root}\application\*.*"
   SetOutPath "$INSTDIR\addons"
@@ -189,20 +168,26 @@ Section "${APP_NAME}" SecAPP
   SetOutPath "$INSTDIR\userdata"
   File /r "${app_root}\application\userdata\*.*"
 
-  ;Store installation folder
   WriteRegStr HKCU "Software\${APP_NAME}" "" $INSTDIR
+  
+  ; REGISTRY-FIX: App immer mit Admin-Rechten starten
+  WriteRegStr HKCU "Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers" "$INSTDIR\${APP_NAME}.exe" "~ RUNASADMIN"
 
-  ;Create uninstaller
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
-  ;Create shortcuts
   SetOutPath "$INSTDIR"
 
   CreateDirectory "$SMPROGRAMS\$StartMenuFolder"
   CreateShortCut "$SMPROGRAMS\$StartMenuFolder\${APP_NAME}.lnk" "$INSTDIR\${APP_NAME}.exe" \
     "" "$INSTDIR\${APP_NAME}.exe" 0 SW_SHOWNORMAL \
     "" "Start ${APP_NAME}."
+    
+  ; DESKTOP VERKNÜPFUNG erstellen
+  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_NAME}.exe" \
+    "" "$INSTDIR\${APP_NAME}.exe" 0 SW_SHOWNORMAL \
+    "" "Start ${APP_NAME}."
+
   CreateShortCut "$SMPROGRAMS\$StartMenuFolder\Uninstall ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe" \
     "" "$INSTDIR\Uninstall.exe" 0 SW_SHOWNORMAL \
     "" "Uninstall ${APP_NAME}."
@@ -210,7 +195,6 @@ Section "${APP_NAME}" SecAPP
   WriteINIStr "$SMPROGRAMS\$StartMenuFolder\Visit ${APP_NAME} Online.url" "InternetShortcut" "URL" "${WEBSITE}"
   !insertmacro MUI_STARTMENU_WRITE_END
 
-  ;add entry to add/remove programs
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
                  "DisplayName" "${APP_NAME}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" \
@@ -234,7 +218,6 @@ Section "${APP_NAME}" SecAPP
 
 SectionEnd
 
-;*-addons.nsi are generated by genNsisIncludes.bat
 !include /nonfatal "audiodecoder-addons.nsi"
 !include /nonfatal "audioencoder-addons.nsi"
 !include /nonfatal "game-addons.nsi"
@@ -245,19 +228,11 @@ SectionEnd
 !include /nonfatal "vfs-addons.nsi"
 !include /nonfatal "visualization-addons.nsi"
 
-;--------------------------------
-;Descriptions
+LangString DESC_SecAPP ${LANG_ENGLISH} "${APP_NAME} ${VERSION_NUMBER}"
 
-  ;Language strings
-  LangString DESC_SecAPP ${LANG_ENGLISH} "${APP_NAME} ${VERSION_NUMBER}"
-
-  ;Assign language strings to sections
-  !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecAPP} $(DESC_SecAPP)
-  !insertmacro MUI_FUNCTION_DESCRIPTION_END
-
-;--------------------------------
-;Uninstaller Section
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+!insertmacro MUI_DESCRIPTION_TEXT ${SecAPP} $(DESC_SecAPP)
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Var UnPageProfileDialog
 Var UnPageProfileCheckbox
@@ -265,7 +240,7 @@ Var UnPageProfileCheckbox_State
 Var UnPageProfileEditBox
 
 Function un.UnPageProfile
-    !insertmacro MUI_HEADER_TEXT "Uninstall ${APP_NAME}" "Remove ${APP_NAME}'s profile folder from your computer."
+  !insertmacro MUI_HEADER_TEXT "Uninstall ${APP_NAME}" "Remove ${APP_NAME}'s profile folder from your computer."
   nsDialogs::Create /NOUNLOAD 1018
   Pop $UnPageProfileDialog
 
@@ -278,7 +253,7 @@ Function un.UnPageProfile
 
   ${NSD_CreateText} 0 13u 100% 12u "$APPDATA\${APP_NAME}\"
   Pop $UnPageProfileEditBox
-    SendMessage $UnPageProfileEditBox ${EM_SETREADONLY} 1 0
+  SendMessage $UnPageProfileEditBox ${EM_SETREADONLY} 1 0
 
   ${NSD_CreateLabel} 0 30u 100% 24u "Leave the option box below unchecked to keep the profile folder which contains ${APP_NAME}'s settings and library data for later use. If you are sure you want to delete the profile folder you may check the option box.$\nWARNING: Deletion of the profile folder cannot be undone and you will lose all settings and library data."
   Pop $0
@@ -297,15 +272,19 @@ Section "Uninstall"
 
   SetShellVarContext all
 
-  ;ADD YOUR OWN FILES HERE...
   RMDir /r "$INSTDIR\addons"
   RMDir /r "$INSTDIR\language"
   RMDir /r "$INSTDIR\media"
   RMDir /r "$INSTDIR\system"
   RMDir /r "$INSTDIR\userdata"
   Delete "$INSTDIR\*.*"
+  
+  ; Desktop Icon löschen
+  Delete "$DESKTOP\${APP_NAME}.lnk"
+  
+  ; Admin-Flag Registry Eintrag löschen
+  DeleteRegValue HKCU "Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers" "$INSTDIR\${APP_NAME}.exe"
 
-  ;Un-install User Data if option is checked, otherwise skip
   ${If} $UnPageProfileCheckbox_State == ${BST_CHECKED}
     SetShellVarContext current
     RMDir /r "$APPDATA\${APP_NAME}\"
@@ -324,17 +303,15 @@ Section "Uninstall"
 
 SectionEnd
 
-;--------------------------------
-;vs redist installer Section
 SectionGroup "Microsoft Visual C++ packages" SEC_VCREDIST
 
 Section "Visual C++ 2015-2022 Redistributable Package (${TARGET_ARCHITECTURE})" SEC_VCREDIST1
 DetailPrint "Running Visual C++ 2015-2022 Redistributable setup..."
-  SectionIn 1 2 #section is in install type Full
-  SetOutPath "$TEMP\vcredist"
+  SectionIn 1 2 
+  SetOutPath "$TEMP\EasyTV_vcredist"
   File "${app_root}\..\..\BuildDependencies\downloads\vcredist\2015-2022\vcredist_${TARGET_ARCHITECTURE}.exe"
-  ExecWait '"$TEMP\vcredist\vcredist_${TARGET_ARCHITECTURE}.exe" /install /quiet /norestart' $VSRedistSetupError
-  RMDir /r "$TEMP\vcredist"
+  ExecWait '"$TEMP\EasyTV_vcredist\vcredist_${TARGET_ARCHITECTURE}.exe" /install /quiet /norestart' $VSRedistSetupError
+  RMDir /r "$TEMP\EasyTV_vcredist"
   DetailPrint "Finished Visual C++ 2015-2022 Redistributable setup"
   SetOutPath "$INSTDIR"
 SectionEnd
@@ -356,7 +333,6 @@ Function .onInit
     ${Endif}
   !endif
 
-  ; Windows 8.1 is minimum requirement
   ${IfNot} ${AtLeastWin8.1}
     MessageBox MB_OK|MB_ICONSTOP|MB_TOPMOST|MB_SETFOREGROUND "Windows 8.1 or above required."
     Quit

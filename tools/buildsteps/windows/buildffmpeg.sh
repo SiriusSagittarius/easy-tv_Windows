@@ -97,7 +97,7 @@ fi
 export CFLAGS=""
 export CXXFLAGS=""
 export LDFLAGS=""
-
+extra_cflags="$extra_cflags /utf-8 /wd4828 /wd5286 /wd5287 /WX-"
 extra_cflags="-I$LOCALDESTDIR/include -I/depends/$TRIPLET/include -DWIN32_LEAN_AND_MEAN"
 extra_ldflags="-LIBPATH:\"$LOCALDESTDIR/lib\" -LIBPATH:\"$MINGW_PREFIX/lib\" -LIBPATH:\"/depends/$TRIPLET/lib\""
 if [ $win10 == "yes" ]; then

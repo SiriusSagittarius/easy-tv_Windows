@@ -18,9 +18,12 @@
 
 #include "platform/win32/CharsetConverter.h"
 #include "platform/win32/threads/Win32Exception.h"
+#include "platform/win32/EasyTvUpdater.h"
+#include "platform/win32/EasyTvAuth.h"
 
 #include <Objbase.h>
 #include <WinSock2.h>
+#include <cstring>
 #include <dbghelp.h>
 #include <mmsystem.h>
 #include <shellapi.h>
@@ -66,22 +69,49 @@ static std::shared_ptr<CAppParams> ParseCommandLine()
 {
   int argc = 0;
   LPWSTR* argvW = CommandLineToArgvW(GetCommandLineW(), &argc);
-  char** argv = new char*[argc];
 
-  for (int i = 0; i < argc; ++i)
+  // EasyTV: Portable-Modus ERZWINGEN.
+  // Wir fügen "-p" selbst in die Argumentliste ein, bevor Kodi sie parst.
+  // Dadurch startet EasyTV IMMER portabel (portable_data neben der EXE),
+  // egal wie die EXE aufgerufen wurde - auch bei direktem Doppelklick.
+  // Doppeltes -p schadet nicht, daher kein Prüfen auf bereits vorhandenes.
+  const int easytvArgc = argc + 1;
+  char** argv = new char*[easytvArgc];
+
+  // Argument 0 (Programmname) unverändert übernehmen
+  {
+    int size = WideCharToMultiByte(CP_UTF8, 0, argvW[0], -1, nullptr, 0, nullptr, nullptr);
+    argv[0] = new char[size > 0 ? size : 1];
+    if (size > 0)
+      WideCharToMultiByte(CP_UTF8, 0, argvW[0], -1, argv[0], size, nullptr, nullptr);
+    else
+      argv[0][0] = '\0';
+  }
+
+  // "-p" als erstes echtes Argument einschieben
+  argv[1] = new char[3];
+  strcpy_s(argv[1], 3, "-p");
+
+  // restliche Original-Argumente (ab Index 1) dahinter
+  for (int i = 1; i < argc; ++i)
   {
     int size = WideCharToMultiByte(CP_UTF8, 0, argvW[i], -1, nullptr, 0, nullptr, nullptr);
     if (size > 0)
     {
-      argv[i] = new char[size];
-      WideCharToMultiByte(CP_UTF8, 0, argvW[i], -1, argv[i], size, nullptr, nullptr);
+      argv[i + 1] = new char[size];
+      WideCharToMultiByte(CP_UTF8, 0, argvW[i], -1, argv[i + 1], size, nullptr, nullptr);
+    }
+    else
+    {
+      argv[i + 1] = new char[1];
+      argv[i + 1][0] = '\0';
     }
   }
 
   CAppParamParser appParamParser;
-  appParamParser.Parse(argv, argc);
+  appParamParser.Parse(argv, easytvArgc);
 
-  for (int i = 0; i < argc; ++i)
+  for (int i = 0; i < easytvArgc; ++i)
     delete[] argv[i];
   delete[] argv;
 
@@ -94,6 +124,45 @@ static std::shared_ptr<CAppParams> ParseCommandLine()
 //-----------------------------------------------------------------------------
 _Use_decl_annotations_ INT WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, INT)
 {
+  // EasyTV: Sonderfall "--change-login" VOR jedem anderen Parsing abfangen.
+  // Zeigt nur den Login-Dialog zum Ändern der Zugangsdaten und beendet sich
+  // danach wieder - Kodi selbst wird in diesem Fall gar nicht erst gestartet.
+  // Aufruf z.B. aus dem Skin: System.Exec("easytv.exe --change-login")
+  {
+    int argcRaw = 0;
+    LPWSTR* argvRaw = CommandLineToArgvW(GetCommandLineW(), &argcRaw);
+    bool changeLogin = false;
+    for (int i = 1; i < argcRaw; ++i)
+    {
+      if (_wcsicmp(argvRaw[i], L"--change-login") == 0)
+      {
+        changeLogin = true;
+        break;
+      }
+    }
+    if (argvRaw)
+      LocalFree(argvRaw);
+
+    if (changeLogin)
+    {
+      // this fixes crash if OPENSSL_CONF is set to existed openssl.cfg
+      CEnvironment::unsetenv("OPENSSL_CONF");
+
+      HRESULT hrCOMLogin = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+      WSADATA wdLogin{};
+      int rcWinsockLogin = WSAStartup(MAKEWORD(2, 2), &wdLogin);
+
+      EasyTvAuth::ShowChangeCredentialsDialog();
+
+      if (rcWinsockLogin == 0)
+        WSACleanup();
+      if (hrCOMLogin == S_OK)
+        CoUninitialize();
+
+      return 0;
+    }
+  }
+
   // parse command line parameters
   const auto params = ParseCommandLine();
 
@@ -163,6 +232,25 @@ _Use_decl_annotations_ INT WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, INT)
   // we don't want to see the "no disc in drive" windows message box
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
 #endif
+
+  // EasyTV: Zwangsupdate-Check VOR dem Start von Kodi.
+  // Netzwerk (Winsock) ist bereits initialisiert, Kodi noch nicht.
+  // RunUpdateCheck() liefert false, wenn ein Update läuft oder der
+  // Server nicht erreichbar ist -> EasyTV beendet sich dann sauber.
+  if (!EASYTV::RunUpdateCheck())
+  {
+    status = 0;
+    goto cleanup;
+  }
+
+  // EasyTV: Login / Auth-Check VOR dem Start von Kodi.
+  // Prüft Erststart, Forum-Registrierung, Pro-Status und
+  // lädt ggf. advancedsettings.xml herunter.
+  if (!EasyTvAuth::RunStartup())
+  {
+    status = 0;
+    goto cleanup;
+  }
 
   CAppEnvironment::SetUp(params);
 
